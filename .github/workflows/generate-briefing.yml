@@ -49,7 +49,14 @@ jobs:
         id: dedup
         run: |
           DATE="${{ steps.date.outputs.date }}"
-          if [ -f "briefings/zh/${DATE}.md" ]; then
+          # GitHub schedule 可能延迟十几小时：延迟到次日凌晨/盘中/周末才启动的 run 一律跳过，
+          # 否则会用盘前或盘中数据生成"当天"简报，并让 4:35pm 的 cron-job.org 触发被去重跳过
+          HOUR=$(TZ='America/New_York' date +%-H)
+          DOW=$(TZ='America/New_York' date +%u)
+          if [ "${{ github.event_name }}" = "schedule" ] && { [ "$HOUR" -lt 16 ] || [ "$DOW" -gt 5 ]; }; then
+            echo "Delayed schedule run (ET hour=${HOUR}, weekday=${DOW}), skipping."
+            echo "skip=true" >> $GITHUB_OUTPUT
+          elif [ -f "briefings/zh/${DATE}.md" ]; then
             echo "Briefing for ${DATE} already exists, skipping."
             echo "skip=true" >> $GITHUB_OUTPUT
           else
